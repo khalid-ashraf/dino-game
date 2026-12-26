@@ -152,6 +152,7 @@ export class DinoGame {
   private last = 0;
   private scale = 1;
   private observer: ResizeObserver;
+  private pixelRatio?: MediaQueryList;
 
   private state: State = 'idle';
   private speed = START_SPEED;
@@ -204,9 +205,11 @@ export class DinoGame {
     canvas.addEventListener('pointerdown', this.onPointerDown);
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(canvas);
-    this.resize();
-
-    this.raf = requestAnimationFrame(this.tick);
+    document.fonts.addEventListener('loadingdone', this.wake);
+    // The browser clears the canvas when the graphics driver restarts.
+    canvas.addEventListener('contextrestored', this.wake);
+    this.watchPixelRatio();
+    this.wake();
   }
 
   destroy() {
@@ -217,16 +220,21 @@ export class DinoGame {
     window.removeEventListener('blur', this.onBlur);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.observer.disconnect();
+    this.pixelRatio?.removeEventListener('change', this.watchPixelRatio);
+    document.fonts.removeEventListener('loadingdone', this.wake);
+    this.canvas.removeEventListener('contextrestored', this.wake);
   }
 
   /** Switches the base palette; the change fades in like the day/night cycle. */
   setDark(dark: boolean) {
     this.baseDark = dark;
+    this.wake();
   }
 
   // ---- input ----
 
   private onKeyDown = (e: KeyboardEvent) => {
+    this.wake();
     // Let focused controls (e.g. the theme toggle) keep their own key handling.
     if (e.target instanceof Element && e.target.closest('button, input, select, textarea, a')) {
       return;
@@ -241,12 +249,14 @@ export class DinoGame {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
+    this.wake();
     if (JUMP_KEYS.has(e.code)) this.releaseJump();
     else if (e.code === 'ArrowDown') this.downHeld = false;
   };
 
   private onPointerDown = (e: PointerEvent) => {
     e.preventDefault();
+    this.wake();
     this.pressJump();
   };
 
@@ -254,6 +264,7 @@ export class DinoGame {
 
   // keyup never arrives if focus leaves mid-press, which would leave the dino stuck ducking.
   private onBlur = () => {
+    this.wake();
     this.downHeld = false;
     this.releaseJump();
   };
@@ -313,20 +324,39 @@ export class DinoGame {
     return { x, y: GROUND_Y + randInt(4, 10), w: randInt(2, 8) };
   }
 
+  // The pixel ratio can change without the canvas changing size, such as on another screen.
+  // A media query only tells when the ratio stops being the current one, so each change needs a new one.
+  private watchPixelRatio = () => {
+    this.pixelRatio?.removeEventListener('change', this.watchPixelRatio);
+    this.pixelRatio = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    this.pixelRatio.addEventListener('change', this.watchPixelRatio);
+    this.resize();
+  };
+
   private resize = () => {
     const dpr = window.devicePixelRatio || 1;
     // Integer backing scale keeps sprite rects seam-free; CSS handles the final fit.
     this.scale = Math.max(1, Math.ceil((this.canvas.clientWidth * dpr) / WIDTH));
+    // Setting the size clears the canvas, even to the same size.
+    if (this.canvas.width === WIDTH * this.scale) return;
     this.canvas.width = WIDTH * this.scale;
     this.canvas.height = HEIGHT * this.scale;
+    this.wake();
+  };
+
+  /** Draws again. Nothing moves before the start or after a crash, so the loop stops there. */
+  private wake = () => {
+    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
   };
 
   private tick = (now: number) => {
+    this.raf = 0;
     const dt = this.last ? Math.min((now - this.last) / FRAME_MS, 3) : 1;
     this.last = now;
     this.update(dt);
     this.draw();
-    this.raf = requestAnimationFrame(this.tick);
+    if (this.state === 'running' || this.dark !== this.darkTarget) this.wake();
+    else this.last = 0;
   };
 
   // ---- update ----
