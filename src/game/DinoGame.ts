@@ -152,6 +152,7 @@ export class DinoGame {
   private last = 0;
   private scale = 1;
   private observer: ResizeObserver;
+  private pixelRatio?: MediaQueryList;
 
   private state: State = 'idle';
   private speed = START_SPEED;
@@ -205,7 +206,10 @@ export class DinoGame {
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(canvas);
     document.fonts.addEventListener('loadingdone', this.wake);
-    this.resize();
+    // The browser clears the canvas when the graphics driver restarts.
+    canvas.addEventListener('contextrestored', this.wake);
+    this.watchPixelRatio();
+    this.wake();
   }
 
   destroy() {
@@ -216,7 +220,9 @@ export class DinoGame {
     window.removeEventListener('blur', this.onBlur);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.observer.disconnect();
+    this.pixelRatio?.removeEventListener('change', this.watchPixelRatio);
     document.fonts.removeEventListener('loadingdone', this.wake);
+    this.canvas.removeEventListener('contextrestored', this.wake);
   }
 
   /** Switches the base palette; the change fades in like the day/night cycle. */
@@ -318,10 +324,21 @@ export class DinoGame {
     return { x, y: GROUND_Y + randInt(4, 10), w: randInt(2, 8) };
   }
 
+  // The pixel ratio can change without the canvas changing size, such as on another screen.
+  // A media query only tells when the ratio stops being the current one, so each change needs a new one.
+  private watchPixelRatio = () => {
+    this.pixelRatio?.removeEventListener('change', this.watchPixelRatio);
+    this.pixelRatio = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    this.pixelRatio.addEventListener('change', this.watchPixelRatio);
+    this.resize();
+  };
+
   private resize = () => {
     const dpr = window.devicePixelRatio || 1;
     // Integer backing scale keeps sprite rects seam-free; CSS handles the final fit.
     this.scale = Math.max(1, Math.ceil((this.canvas.clientWidth * dpr) / WIDTH));
+    // Setting the size clears the canvas, even to the same size.
+    if (this.canvas.width === WIDTH * this.scale) return;
     this.canvas.width = WIDTH * this.scale;
     this.canvas.height = HEIGHT * this.scale;
     this.wake();
