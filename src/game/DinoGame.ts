@@ -204,9 +204,8 @@ export class DinoGame {
     canvas.addEventListener('pointerdown', this.onPointerDown);
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(canvas);
+    document.fonts.addEventListener('loadingdone', this.wake);
     this.resize();
-
-    this.raf = requestAnimationFrame(this.tick);
   }
 
   destroy() {
@@ -217,16 +216,19 @@ export class DinoGame {
     window.removeEventListener('blur', this.onBlur);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.observer.disconnect();
+    document.fonts.removeEventListener('loadingdone', this.wake);
   }
 
   /** Switches the base palette; the change fades in like the day/night cycle. */
   setDark(dark: boolean) {
     this.baseDark = dark;
+    this.wake();
   }
 
   // ---- input ----
 
   private onKeyDown = (e: KeyboardEvent) => {
+    this.wake();
     // Let focused controls (e.g. the theme toggle) keep their own key handling.
     if (e.target instanceof Element && e.target.closest('button, input, select, textarea, a')) {
       return;
@@ -241,12 +243,14 @@ export class DinoGame {
   };
 
   private onKeyUp = (e: KeyboardEvent) => {
+    this.wake();
     if (JUMP_KEYS.has(e.code)) this.releaseJump();
     else if (e.code === 'ArrowDown') this.downHeld = false;
   };
 
   private onPointerDown = (e: PointerEvent) => {
     e.preventDefault();
+    this.wake();
     this.pressJump();
   };
 
@@ -254,6 +258,7 @@ export class DinoGame {
 
   // keyup never arrives if focus leaves mid-press, which would leave the dino stuck ducking.
   private onBlur = () => {
+    this.wake();
     this.downHeld = false;
     this.releaseJump();
   };
@@ -319,14 +324,22 @@ export class DinoGame {
     this.scale = Math.max(1, Math.ceil((this.canvas.clientWidth * dpr) / WIDTH));
     this.canvas.width = WIDTH * this.scale;
     this.canvas.height = HEIGHT * this.scale;
+    this.wake();
+  };
+
+  /** Draws again. Nothing moves before the start or after a crash, so the loop stops there. */
+  private wake = () => {
+    if (!this.raf) this.raf = requestAnimationFrame(this.tick);
   };
 
   private tick = (now: number) => {
+    this.raf = 0;
     const dt = this.last ? Math.min((now - this.last) / FRAME_MS, 3) : 1;
     this.last = now;
     this.update(dt);
     this.draw();
-    this.raf = requestAnimationFrame(this.tick);
+    if (this.state === 'running' || this.dark !== this.darkTarget) this.wake();
+    else this.last = 0;
   };
 
   // ---- update ----
