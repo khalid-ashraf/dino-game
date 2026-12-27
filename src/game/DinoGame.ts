@@ -196,8 +196,10 @@ export class DinoGame {
   private reachedMin = false;
   private jumpReleased = false;
   private downKeyHeld = false;
-  // The newest finger or mouse button that is down, and the highest place it has been.
-  private pointer?: { id: number; top: number; swipedDown: boolean };
+  // Every finger or mouse button that is down, by its ID, and the highest place it has been.
+  private pointers = new Map<number, { top: number; swipedDown: boolean }>();
+  // The newest one. Only this one can cut a jump short.
+  private jumpPointer?: number;
   private frame: 0 | 1 = 0;
   private frameTimer = 0;
 
@@ -284,29 +286,28 @@ export class DinoGame {
     if (e.button !== 0 || isControl(e.target)) return;
     e.preventDefault();
     this.wake();
-    this.pointer = { id: e.pointerId, top: e.clientY, swipedDown: false };
+    this.pointers.set(e.pointerId, { top: e.clientY, swipedDown: false });
+    this.jumpPointer = e.pointerId;
     this.pressJump();
   };
 
   // A touch jumps at once, before it is clear whether it is a swipe. A swipe then cancels the jump.
   private onPointerMove = (e: PointerEvent) => {
-    const { pointer } = this;
-    if (e.pointerId !== pointer?.id || e.pointerType === 'mouse') return;
+    const pointer = this.pointers.get(e.pointerId);
+    if (!pointer || e.pointerType === 'mouse') return;
     pointer.top = Math.min(pointer.top, e.clientY);
     if (e.clientY - pointer.top >= SWIPE_DISTANCE) pointer.swipedDown = true;
   };
 
   private onPointerUp = (e: PointerEvent) => {
-    if (e.pointerId !== this.pointer?.id) return;
-    this.pointer = undefined;
-    this.releaseJump();
+    if (this.pointers.delete(e.pointerId) && e.pointerId === this.jumpPointer) this.releaseJump();
   };
 
   // keyup never arrives if focus leaves mid-press, which would leave the dino stuck ducking.
   private onBlur = () => {
     this.wake();
     this.downKeyHeld = false;
-    this.pointer = undefined;
+    this.pointers.clear();
     this.releaseJump();
   };
 
@@ -332,7 +333,7 @@ export class DinoGame {
   }
 
   private get downHeld() {
-    return this.downKeyHeld || !!this.pointer?.swipedDown;
+    return this.downKeyHeld || [...this.pointers.values()].some((pointer) => pointer.swipedDown);
   }
 
   // ---- lifecycle ----
