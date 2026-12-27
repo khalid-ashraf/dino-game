@@ -134,6 +134,10 @@ const ARROW_SPACE = 20;
 // How far a finger moves down before it is a swipe, in CSS pixels. A tap often moves a little.
 const SWIPE_DISTANCE = 20;
 
+// How long into a run pinching still zooms, in milliseconds. The first finger of a pinch starts the
+// run, so without this, nobody could zoom before the start or after a crash.
+const PINCH_TIME = 500;
+
 const JUMP_KEYS = new Set(['Space', 'ArrowUp']);
 
 const randInt = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -162,6 +166,8 @@ export interface Theme {
 export interface GameOptions {
   dark?: boolean;
   onTheme?: (theme: Theme) => void;
+  /** Called when pinching to zoom has to stop working, and when it may work again. */
+  onPinchZoom?: (allowed: boolean) => void;
 }
 
 export class DinoGame {
@@ -212,13 +218,16 @@ export class DinoGame {
   // Flipped every NIGHT_EVERY points, inverting the chosen theme.
   private inverted = false;
   private lastTheme = '';
+  private pinchZoom = true;
 
   private canvas: HTMLCanvasElement;
   private onTheme?: (theme: Theme) => void;
+  private onPinchZoom?: (allowed: boolean) => void;
 
   constructor(canvas: HTMLCanvasElement, options: GameOptions = {}) {
     this.canvas = canvas;
     this.onTheme = options.onTheme;
+    this.onPinchZoom = options.onPinchZoom;
     this.baseDark = options.dark ?? false;
     this.ctx = canvas.getContext('2d')!;
     this.reset();
@@ -284,7 +293,6 @@ export class DinoGame {
   private onPointerDown = (e: PointerEvent) => {
     // A finger counts as the main mouse button.
     if (e.button !== 0 || isControl(e.target)) return;
-    e.preventDefault();
     this.wake();
     this.pointers.set(e.pointerId, { top: e.clientY, swipedDown: false });
     this.jumpPointer = e.pointerId;
@@ -424,6 +432,7 @@ export class DinoGame {
     const dt = this.last ? Math.min((now - this.last) / FRAME_MS, 3) : 1;
     this.last = now;
     this.update(dt);
+    this.updatePinchZoom();
     this.draw();
     if (this.state === 'running' || this.dark !== this.darkTarget) this.wake();
     else this.last = 0;
@@ -444,6 +453,17 @@ export class DinoGame {
     this.updateBackground(dt);
     this.updateObstacles(dt, ms);
     if (this.collides()) this.crash();
+  }
+
+  /**
+   * The browser takes both fingers away from the game when it sees a pinch, and one finger that
+   * swipes down while another rests is one too. So during a run, there is no pinching.
+   */
+  private updatePinchZoom() {
+    const allowed = this.state !== 'running' || this.runningTime < PINCH_TIME;
+    if (allowed === this.pinchZoom) return;
+    this.pinchZoom = allowed;
+    this.onPinchZoom?.(allowed);
   }
 
   private get darkTarget() {

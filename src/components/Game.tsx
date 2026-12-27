@@ -15,6 +15,7 @@ export function Game({ dark }: { dark: boolean }) {
         root.style.setProperty('--bg', bg);
         root.style.setProperty('--fg', fg);
       },
+      onPinchZoom: (allowed) => root.classList.toggle('no-pinch-zoom', !allowed),
     });
     gameRef.current = game;
     return () => {
@@ -22,6 +23,7 @@ export function Game({ dark }: { dark: boolean }) {
       gameRef.current = null;
       root.style.removeProperty('--bg');
       root.style.removeProperty('--fg');
+      root.classList.remove('no-pinch-zoom');
     };
   }, []);
 
