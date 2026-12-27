@@ -4,6 +4,9 @@ import { ThemeToggle, type ThemeName } from './components/ThemeToggle';
 import './App.css';
 
 const THEME_KEY = 'dino-game:theme';
+const HINT = window.matchMedia('(pointer: coarse)').matches
+  ? 'Tap to jump · swipe down to duck'
+  : 'Press space to jump · ↓ to duck';
 
 function initialTheme(): ThemeName {
   try {
@@ -36,7 +39,7 @@ export default function App() {
     <main className="page">
       <ThemeToggle theme={theme} onToggle={toggleTheme} />
       <Game dark={theme === 'dark'} />
-      <p>Press space to jump · ↓ to duck</p>
+      <p>{HINT}</p>
     </main>
   );
 }

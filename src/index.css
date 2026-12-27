@@ -12,6 +12,15 @@
   color-scheme: dark;
 }
 
+/* Taps count anywhere on the page. They must not select the hint, or zoom, scroll or reload the
+   page, but pinching still zooms. */
+html {
+  touch-action: pinch-zoom;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 body {
   margin: 0;
   background: var(--bg);

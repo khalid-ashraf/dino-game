@@ -17,6 +17,7 @@
 
 .game {
   width: min(100%, 720px);
+  container-type: inline-size;
 }
 
 .game canvas {
@@ -24,6 +25,15 @@
   width: 100%;
   aspect-ratio: 600 / 150;
   touch-action: none;
+}
+
+/* A narrow upright window shows less of the track. The game gets its view from this shape. */
+@media (orientation: portrait) {
+  @container (width < 600px) {
+    .game canvas {
+      aspect-ratio: 360 / 150;
+    }
+  }
 }
 
 .theme-toggle {
